@@ -1,0 +1,24 @@
+{
+  "id": "project-1",
+  "client_id": "client-1",
+  "name": "knowhow-test",
+  "description": "",
+  "giturl": "https://github.com/PublicisSapient/knowhow-auth-api.git",
+  "credential_id": "credential-1",
+  "display_data": {
+    "tags": [],
+    "type": "user",
+    "category": "slingshot"
+  },
+  "created_by": "user-1",
+  "tasks_synced_at": null,
+  "created_at": "2026-12-08T07:02:09.633Z",
+  "updated_at": "2026-12-08T07:08:30.611Z",
+  "sync_locked": false,
+  "issuelabels": null,
+  "accessgroup": {
+    "readaccess": { "users": [], "clients": [], "projects": [], "workspaces": [] },
+    "writeaccess": { "users": [], "clients": [], "projects": [], "workspaces": [] },
+    "deleteaccess": { "users": [], "clients": [], "projects": [], "workspaces": [] }
+  }
+}

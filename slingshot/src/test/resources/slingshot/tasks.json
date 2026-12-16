@@ -1,0 +1,53 @@
+[
+  {
+    "id": "task-default",
+    "client_id": "client-1",
+    "parentId": null,
+    "name": "Default",
+    "description": "",
+    "interactive": false,
+    "priority": null,
+    "dueDate": null,
+    "createdAt": "2026-12-08T07:02:09.641Z",
+    "updatedAt": "2026-12-08T07:02:09.641Z",
+    "createdBy": "user-1",
+    "display_data": { "type": "user" },
+    "overrides": {},
+    "projectId": "project-1",
+    "sourceBranch": "main",
+    "issueId": null,
+    "additionalData": {},
+    "accessgroup": {
+      "readaccess": { "users": [], "clients": [], "projects": [], "workspaces": [] }
+    },
+    "schedule": null
+  },
+  {
+    "id": "task-solid-check",
+    "client_id": "client-1",
+    "parentId": null,
+    "name": "knowhow-auth java solid check",
+    "description": "",
+    "interactive": false,
+    "priority": null,
+    "dueDate": null,
+    "createdAt": "2026-12-08T07:07:16.860Z",
+    "updatedAt": "2026-12-08T07:09:06.263Z",
+    "createdBy": "user-1",
+    "display_data": { "type": "user" },
+    "overrides": {},
+    "projectId": "project-1",
+    "sourceBranch": "master",
+    "issueId": null,
+    "additionalData": { "defaultWorkflow": "workflow-1" },
+    "accessgroup": {
+      "readaccess": { "users": [], "clients": [], "projects": [], "workspaces": [] }
+    },
+    "schedule": {
+      "cron": "00 09 1 * *",
+      "enabled": true,
+      "timezone": "UTC",
+      "clientProjectId": "client-project-1"
+    }
+  }
+]

@@ -1,0 +1,108 @@
+#
+# Copyright 2014 CapitalOne, LLC.
+# Further development Copyright 2022 Sapient Corporation.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+spring:
+  data:
+    mongodb:
+      # Local MongoDB connection (used when mongodb.connection.atlas=false)
+      uri:
+      # MongoDB Atlas URI
+      atlas:
+        uri: 'mongodb+srv://testuser:""@cluster/kpidashboard'
+      uuid-representation: standard
+  batch:
+    jdbc:
+      initialize-schema: always
+    job:
+      enabled: false
+  application:
+    name: Slingshot-Processor
+  rabbitmq:
+    host: '${RABBITMQ_HOST:}'
+    virtual-host: '${RABBITMQ_VIRTUAL_HOST:/}'
+    username: '${RABBITMQ_USERNAME}'
+    password: '${RABBITMQ_PASSWORD}'
+    listener:
+      simple:
+        default-requeue-rejected: false
+    max-inbound-message-body-size: 134217728
+
+# Toggle to determine whether to use local MongoDB or MongoDB Atlas
+mongodb:
+  connection:
+    atlas: false
+
+slingshot:
+  baseUrl: https://sapientaiproducts.com/save/api/v1
+  # Every day at 1 am
+  cron: '0 0 1 * * ?'
+  # Number of slingshot projects fetched and written per chunk
+  chunkSize: 10
+  # Per-request timeout and retries (5xx, 429, I/O errors and timeouts are retried with backoff)
+  timeout: 30s
+  maxRetries: 3
+  # Task run responses embed full workflow definitions and can be large
+  maxResponseSize: 16MB
+
+logging:
+  file:
+    name: ./logs/slingshot.log
+  level:
+    "[com.publicissapient.kpidashboard]": DEBUG
+    "[com.publicissapient.kpidashboard.processor]": DEBUG
+
+server:
+  port: 50027
+
+aesEncryptionKey: ''
+
+notification:
+  switch: true
+
+# Tracking execution time toggle
+executiontime:
+  aspect:
+    enabled: true
+
+togglz:
+  feature-enums: com.publicissapient.kpidashboard.common.feature.FeatureEnum
+  console:
+    use-management-port: false
+    enabled: true
+    path: /togglz-console
+    secured: false
+
+# Spring boot actuator properties
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+broken-connection:
+  maximum-email-notification-count: '${MAXIMUMEMAILNOTIFICATIONCOUNT:3}'
+  email-notification-frequency: '${EMAILNOTIFICATIONFREQUENCY:5}'
+  email-notification-subject: 'Action Required: Restore Your {{Tool_Name}} Connection'
+  fix-url: '/#/dashboard/Config/ConfigSettings?tab=1'
+  help-url: https://publicissapient.atlassian.net/servicedesk/customer/portal/7/group/38/create/101
+  ui-host: localhost,127.0.0.1,ui,knowhow-api
+  notification-switch: true
+  mail-template:
+    Broken_Connection: Broken_Connection_Notification_Template.html

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.time.Instant;
-import java.time.LocalDateTime;
 
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.DisplayName;
@@ -13,8 +12,10 @@ import org.junit.jupiter.api.Test;
 
 import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotProject;
 import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotTask;
+import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotTaskRun;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotProjectDto;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskDto;
+import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskRunDto;
 
 @DisplayName("SlingshotEntityMapper Tests")
 class SlingshotEntityMapperTest {
@@ -25,7 +26,7 @@ class SlingshotEntityMapperTest {
 	private final SlingshotEntityMapper mapper = new SlingshotEntityMapper();
 
 	@Test
-	@DisplayName("Should copy project fields onto the target, keep its id and store timestamps in UTC")
+	@DisplayName("Should copy project fields onto the target and keep its id")
 	void toProjectEntity_FullDto_CopiesFieldsOntoTarget() {
 		SlingshotProjectDto dto =
 				SlingshotProjectDto.builder()
@@ -50,19 +51,8 @@ class SlingshotEntityMapperTest {
 		assertEquals("SOLID reviews", result.getDescription());
 		assertEquals("https://github.com/PublicisSapient/knowhow-auth-api.git", result.getGitUrl());
 		assertEquals("user-1", result.getCreatedBy());
-		assertEquals(LocalDateTime.of(2026, 12, 8, 7, 2, 9, 633_000_000), result.getCreatedAt());
-		assertEquals(LocalDateTime.of(2026, 12, 8, 7, 8, 30, 611_000_000), result.getUpdatedAt());
-	}
-
-	@Test
-	@DisplayName("Should leave project timestamps empty when Slingshot sends none")
-	void toProjectEntity_NoTimestamps_LeavesTimestampsNull() {
-		SlingshotProject result =
-				mapper.toProjectEntity(
-						SlingshotProjectDto.builder().id("project-1").build(), new SlingshotProject());
-
-		assertNull(result.getCreatedAt());
-		assertNull(result.getUpdatedAt());
+		assertEquals(CREATED_AT, result.getCreatedAt());
+		assertEquals(UPDATED_AT, result.getUpdatedAt());
 	}
 
 	@Test
@@ -99,15 +89,15 @@ class SlingshotEntityMapperTest {
 		assertEquals("2026-12-31", result.getDueDate());
 		assertEquals("ISSUE-1", result.getIssueId());
 		assertEquals("user-1", result.getCreatedBy());
-		assertEquals(LocalDateTime.of(2026, 12, 8, 7, 2, 9, 633_000_000), result.getCreatedAt());
-		assertEquals(LocalDateTime.of(2026, 12, 8, 7, 8, 30, 611_000_000), result.getUpdatedAt());
+		assertEquals(CREATED_AT, result.getCreatedAt());
+		assertEquals(UPDATED_AT, result.getUpdatedAt());
 		assertEquals("00 09 1 * *", result.getSchedule().getCron());
 		assertEquals(Boolean.TRUE, result.getSchedule().getEnabled());
 		assertEquals("UTC", result.getSchedule().getTimezone());
 	}
 
 	@Test
-	@DisplayName("Should leave schedule, priority and timestamps empty for an unscheduled task")
+	@DisplayName("Should leave schedule and priority empty for an unscheduled task")
 	void toTaskEntity_UnscheduledTask_LeavesOptionalFieldsNull() {
 		SlingshotTask result =
 				mapper.toTaskEntity(
@@ -116,7 +106,64 @@ class SlingshotEntityMapperTest {
 		assertEquals("task-1", result.getTaskId());
 		assertNull(result.getSchedule());
 		assertNull(result.getPriority());
-		assertNull(result.getCreatedAt());
-		assertNull(result.getUpdatedAt());
+	}
+
+	@Test
+	@DisplayName("Should copy run fields onto the target and keep its id")
+	void toTaskRunEntity_FinishedRun_CopiesFieldsOntoTarget() {
+		SlingshotTaskRunDto dto =
+				SlingshotTaskRunDto.builder()
+						.id("run-1")
+						.taskId("task-1")
+						.projectId("project-1")
+						.runName("Tuesday, December 8, 2026 at 12:39 PM")
+						.status("completed")
+						.startedBy("user-1")
+						.startedAt(Instant.parse("2026-12-08T07:09:28.813Z"))
+						.finishedAt(Instant.parse("2026-12-08T07:10:05.704Z"))
+						.commit("4f2c1a9")
+						.branchName("slingshot/solid-review")
+						.createdAt(Instant.parse("2026-12-08T07:09:28.812Z"))
+						.updatedAt(Instant.parse("2026-12-08T07:10:05.783Z"))
+						.build();
+		ObjectId existingId = new ObjectId();
+		SlingshotTaskRun target = new SlingshotTaskRun();
+		target.setId(existingId);
+
+		SlingshotTaskRun result = mapper.toTaskRunEntity(dto, target);
+
+		assertSame(target, result);
+		assertEquals(existingId, result.getId());
+		assertEquals("run-1", result.getRunId());
+		assertEquals("task-1", result.getTaskId());
+		assertEquals("project-1", result.getProjectId());
+		assertEquals("Tuesday, December 8, 2026 at 12:39 PM", result.getRunName());
+		assertEquals("completed", result.getStatus());
+		assertEquals("user-1", result.getStartedBy());
+		assertEquals(Instant.parse("2026-12-08T07:09:28.813Z"), result.getStartedAt());
+		assertEquals(Instant.parse("2026-12-08T07:10:05.704Z"), result.getFinishedAt());
+		assertEquals("4f2c1a9", result.getCommit());
+		assertEquals("slingshot/solid-review", result.getBranchName());
+		assertEquals(Instant.parse("2026-12-08T07:09:28.812Z"), result.getCreatedAt());
+		assertEquals(Instant.parse("2026-12-08T07:10:05.783Z"), result.getUpdatedAt());
+	}
+
+	@Test
+	@DisplayName("Should leave the finish time, commit and branch empty for a run still in progress")
+	void toTaskRunEntity_RunInProgress_LeavesMissingFieldsNull() {
+		SlingshotTaskRun result =
+				mapper.toTaskRunEntity(
+						SlingshotTaskRunDto.builder()
+								.id("run-1")
+								.status("running")
+								.startedAt(Instant.parse("2026-12-08T07:09:28.813Z"))
+								.build(),
+						new SlingshotTaskRun());
+
+		assertEquals("running", result.getStatus());
+		assertEquals(Instant.parse("2026-12-08T07:09:28.813Z"), result.getStartedAt());
+		assertNull(result.getFinishedAt());
+		assertNull(result.getCommit());
+		assertNull(result.getBranchName());
 	}
 }

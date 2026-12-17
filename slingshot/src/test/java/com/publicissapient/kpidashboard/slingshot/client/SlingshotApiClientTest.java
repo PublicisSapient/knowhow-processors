@@ -135,10 +135,14 @@ class SlingshotApiClientTest {
 		assertEquals("run-1", run.getId());
 		assertEquals("task-solid-check", run.getTaskId());
 		assertEquals("project-1", run.getProjectId());
+		assertEquals("Tuesday, December 8, 2026 at 12:39 PM", run.getRunName());
 		assertEquals("completed", run.getStatus());
+		assertEquals("user-1", run.getStartedBy());
 		assertEquals(Instant.parse("2026-12-08T07:09:28.813Z"), run.getStartedAt());
 		assertEquals(Instant.parse("2026-12-08T07:10:05.704Z"), run.getFinishedAt());
 		assertEquals(Instant.parse("2026-12-23T07:09:28.811Z"), run.getExpiry());
+		assertEquals(Instant.parse("2026-12-08T07:09:28.812Z"), run.getCreatedAt());
+		assertEquals(Instant.parse("2026-12-08T07:10:05.783Z"), run.getUpdatedAt());
 		assertNull(run.getSummary());
 		assertNull(run.getCommit());
 		assertNull(run.getBranchName());

@@ -1,8 +1,11 @@
 package com.publicissapient.kpidashboard.slingshot.writer;
 
 import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.projectDto;
+import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.projectSnapshot;
+import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.runDto;
 import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.snapshot;
 import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.taskDto;
+import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.taskSnapshot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -32,9 +35,12 @@ import org.springframework.batch.item.Chunk;
 
 import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotProject;
 import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotTask;
+import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotTaskRun;
 import com.publicissapient.kpidashboard.common.repository.slingshot.SlingshotProjectRepository;
 import com.publicissapient.kpidashboard.common.repository.slingshot.SlingshotTaskRepository;
+import com.publicissapient.kpidashboard.common.repository.slingshot.SlingshotTaskRunRepository;
 import com.publicissapient.kpidashboard.slingshot.mapper.SlingshotEntityMapper;
+import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskRunDto;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SlingshotProjectWriter Tests")
@@ -42,16 +48,19 @@ class SlingshotProjectWriterTest {
 
 	@Mock private SlingshotProjectRepository projectRepository;
 	@Mock private SlingshotTaskRepository taskRepository;
+	@Mock private SlingshotTaskRunRepository runRepository;
 
 	@Captor private ArgumentCaptor<List<SlingshotProject>> projectsCaptor;
 	@Captor private ArgumentCaptor<List<SlingshotTask>> tasksCaptor;
+	@Captor private ArgumentCaptor<List<SlingshotTaskRun>> runsCaptor;
 
 	private SlingshotProjectWriter writer;
 
 	@BeforeEach
 	void setUp() {
 		writer =
-				new SlingshotProjectWriter(projectRepository, taskRepository, new SlingshotEntityMapper());
+				new SlingshotProjectWriter(
+						projectRepository, taskRepository, runRepository, new SlingshotEntityMapper());
 	}
 
 	private void givenNoExistingDocuments() {
@@ -88,12 +97,20 @@ class SlingshotProjectWriterTest {
 		return project;
 	}
 
+	private static SlingshotTaskRun existingRun(String runId, String status) {
+		SlingshotTaskRun run = new SlingshotTaskRun();
+		run.setId(new ObjectId());
+		run.setRunId(runId);
+		run.setStatus(status);
+		return run;
+	}
+
 	@Test
 	@DisplayName("Should do nothing for an empty chunk")
 	void write_EmptyChunk_SavesNothing() {
 		writer.write(new Chunk<>());
 
-		verifyNoInteractions(projectRepository, taskRepository);
+		verifyNoInteractions(projectRepository, taskRepository, runRepository);
 	}
 
 	@Test
@@ -124,6 +141,7 @@ class SlingshotProjectWriterTest {
 		assertEquals("knowhow-test", savedProject.getName());
 		assertEquals(savedTasks, savedProject.getSlingshotTaskList());
 		savedProject.getSlingshotTaskList().forEach(task -> assertNotNull(task.getId()));
+		verifyNoInteractions(runRepository);
 	}
 
 	@Test
@@ -198,7 +216,7 @@ class SlingshotProjectWriterTest {
 
 		writer.write(Chunk.of(snapshot(projectDto("project-1", "knowhow-test"))));
 
-		verifyNoInteractions(taskRepository);
+		verifyNoInteractions(taskRepository, runRepository);
 		verify(projectRepository).saveAll(projectsCaptor.capture());
 		assertTrue(projectsCaptor.getValue().get(0).getSlingshotTaskList().isEmpty());
 	}
@@ -210,16 +228,101 @@ class SlingshotProjectWriterTest {
 		SlingshotTask duplicateTask = existingTask("task-1", "duplicate");
 		SlingshotProject firstProject = existingProject("project-1", "first");
 		SlingshotProject duplicateProject = existingProject("project-1", "duplicate");
+		SlingshotTaskRun firstRun = existingRun("run-1", "running");
+		SlingshotTaskRun duplicateRun = existingRun("run-1", "running");
 		when(taskRepository.findByTaskIdIn(anyCollection())).thenReturn(List.of(firstTask, duplicateTask));
 		when(projectRepository.findByProjectIdIn(anyCollection()))
 				.thenReturn(List.of(firstProject, duplicateProject));
+		when(runRepository.findByRunIdIn(anyCollection())).thenReturn(List.of(firstRun, duplicateRun));
 		givenTaskSaveAssignsIds();
 
-		writer.write(Chunk.of(snapshot(projectDto("project-1", "knowhow-test"), taskDto("task-1", "Default"))));
+		writer.write(
+				Chunk.of(
+						projectSnapshot(
+								projectDto("project-1", "knowhow-test"),
+								taskSnapshot(taskDto("task-1", "Default"), runDto("run-1", "task-1", "completed")))));
 
 		verify(taskRepository).saveAll(tasksCaptor.capture());
 		verify(projectRepository).saveAll(projectsCaptor.capture());
+		verify(runRepository).saveAll(runsCaptor.capture());
 		assertEquals(List.of(firstTask), tasksCaptor.getValue());
 		assertEquals(List.of(firstProject), projectsCaptor.getValue());
+		assertEquals(List.of(firstRun), runsCaptor.getValue());
+	}
+
+	@Test
+	@DisplayName("Should insert the runs of every task, linked to their task and project")
+	void write_TasksWithRuns_InsertsEveryRun() {
+		givenNoExistingDocuments();
+		givenTaskSaveAssignsIds();
+		when(runRepository.findByRunIdIn(anyCollection())).thenReturn(List.of());
+		SlingshotTaskRunDto finishedRun = runDto("run-1", "task-1", "completed");
+		finishedRun.setProjectId("project-1");
+
+		writer.write(
+				Chunk.of(
+						projectSnapshot(
+								projectDto("project-1", "knowhow-test"),
+								taskSnapshot(
+										taskDto("task-1", "Default"), finishedRun, runDto("run-2", "task-1", "failed")),
+								taskSnapshot(
+										taskDto("task-2", "Solid check"), runDto("run-3", "task-2", "running")))));
+
+		verify(runRepository).findByRunIdIn(Set.of("run-1", "run-2", "run-3"));
+		verify(runRepository).saveAll(runsCaptor.capture());
+		List<SlingshotTaskRun> savedRuns = runsCaptor.getValue();
+		assertEquals(
+				List.of("run-1", "run-2", "run-3"),
+				savedRuns.stream().map(SlingshotTaskRun::getRunId).toList());
+		assertEquals(
+				List.of("task-1", "task-1", "task-2"),
+				savedRuns.stream().map(SlingshotTaskRun::getTaskId).toList());
+		assertEquals(
+				List.of("completed", "failed", "running"),
+				savedRuns.stream().map(SlingshotTaskRun::getStatus).toList());
+		assertEquals("project-1", savedRuns.get(0).getProjectId());
+		savedRuns.forEach(run -> assertNull(run.getId()));
+	}
+
+	@Test
+	@DisplayName("Should update a stored run in place, for example once it has finished")
+	void write_StoredRun_IsUpdatedInPlace() {
+		givenNoExistingDocuments();
+		givenTaskSaveAssignsIds();
+		SlingshotTaskRun storedRun = existingRun("run-1", "running");
+		ObjectId storedId = storedRun.getId();
+		when(runRepository.findByRunIdIn(anyCollection())).thenReturn(List.of(storedRun));
+
+		writer.write(
+				Chunk.of(
+						projectSnapshot(
+								projectDto("project-1", "knowhow-test"),
+								taskSnapshot(taskDto("task-1", "Default"), runDto("run-1", "task-1", "completed")))));
+
+		verify(runRepository).saveAll(runsCaptor.capture());
+		assertEquals(List.of(storedRun), runsCaptor.getValue());
+		assertEquals(storedId, storedRun.getId());
+		assertEquals("completed", storedRun.getStatus());
+	}
+
+	@Test
+	@DisplayName("Should save a run reported twice in a chunk once, with its latest state")
+	void write_SameRunReportedTwice_SavesLatestStateOnce() {
+		givenNoExistingDocuments();
+		givenTaskSaveAssignsIds();
+		when(runRepository.findByRunIdIn(anyCollection())).thenReturn(List.of());
+
+		writer.write(
+				Chunk.of(
+						projectSnapshot(
+								projectDto("project-1", "one"),
+								taskSnapshot(taskDto("task-1", "Default"), runDto("run-1", "task-1", "running"))),
+						projectSnapshot(
+								projectDto("project-2", "two"),
+								taskSnapshot(taskDto("task-1", "Default"), runDto("run-1", "task-1", "completed")))));
+
+		verify(runRepository).saveAll(runsCaptor.capture());
+		assertEquals(1, runsCaptor.getValue().size());
+		assertEquals("completed", runsCaptor.getValue().get(0).getStatus());
 	}
 }

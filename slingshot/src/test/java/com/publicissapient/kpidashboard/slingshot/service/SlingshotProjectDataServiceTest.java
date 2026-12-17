@@ -122,6 +122,24 @@ class SlingshotProjectDataServiceTest {
 	}
 
 	@Test
+	@DisplayName("Should leave out runs without an id, since they cannot be matched to a stored run")
+	void fetchProjectData_RunsWithoutId_AreLeftOut() {
+		givenDecryptableToken();
+		SlingshotTaskDto task = taskDto("task-1", "Default");
+		SlingshotTaskRunDto run = SlingshotTaskRunDto.builder().id("run-1").taskId("task-1").build();
+		when(slingshotApiClient.getProject(TOKEN, "project-1"))
+				.thenReturn(projectDto("project-1", "knowhow-test"));
+		when(slingshotApiClient.getProjectTasks(TOKEN, "project-1")).thenReturn(List.of(task));
+		when(slingshotApiClient.getTaskRuns(TOKEN, "task-1"))
+				.thenReturn(
+						List.of(new SlingshotTaskRunDto(), SlingshotTaskRunDto.builder().id(" ").build(), run));
+
+		SlingshotProjectSnapshot snapshot = service.fetchProjectData(toolConfig);
+
+		assertEquals(List.of(new SlingshotTaskSnapshot(task, List.of(run))), snapshot.tasks());
+	}
+
+	@Test
 	@DisplayName("Should fail when the connection does not exist")
 	void fetchProjectData_ConnectionNotFound_ThrowsSlingshotException() {
 		when(connectionRepository.findById(connectionId)).thenReturn(Optional.empty());

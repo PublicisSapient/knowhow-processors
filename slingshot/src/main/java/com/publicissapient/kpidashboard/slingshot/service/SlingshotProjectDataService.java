@@ -16,6 +16,7 @@ import com.publicissapient.kpidashboard.slingshot.exception.SlingshotException;
 import com.publicissapient.kpidashboard.slingshot.model.SlingshotProjectSnapshot;
 import com.publicissapient.kpidashboard.slingshot.model.SlingshotTaskSnapshot;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotProjectDto;
+import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskRunDto;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -45,11 +46,19 @@ public class SlingshotProjectDataService {
 		SlingshotProjectDto project = slingshotApiClient.getProject(pat, slingshotProjectId);
 		List<SlingshotTaskSnapshot> tasks = slingshotApiClient.getProjectTasks(pat, slingshotProjectId).stream()
 				.filter(task -> StringUtils.isNotBlank(task.getId()))
-				.map(task -> new SlingshotTaskSnapshot(task, slingshotApiClient.getTaskRuns(pat, task.getId())))
+				.map(task -> new SlingshotTaskSnapshot(task, fetchRuns(pat, task.getId())))
 				.toList();
-		log.info("Fetched slingshot project {} with {} task(s)", slingshotProjectId, tasks.size());
+		log.info("Fetched slingshot project {} with {} task(s) and {} run(s)", slingshotProjectId, tasks.size(),
+				tasks.stream().mapToInt(task -> task.runs().size()).sum());
 
 		return new SlingshotProjectSnapshot(toolConfig.getBasicProjectConfigId(), project, tasks);
+	}
+
+	/** Runs without an id cannot be matched to a stored run, so they are left out. */
+	private List<SlingshotTaskRunDto> fetchRuns(String pat, String taskId) {
+		return slingshotApiClient.getTaskRuns(pat, taskId).stream()
+				.filter(run -> StringUtils.isNotBlank(run.getId()))
+				.toList();
 	}
 
 	/** The Slingshot token is stored AES-encrypted in the connection's password field. */

@@ -15,6 +15,7 @@ import com.publicissapient.kpidashboard.slingshot.model.SlingshotProjectSnapshot
 import com.publicissapient.kpidashboard.slingshot.model.SlingshotTaskSnapshot;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotProjectDto;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskDto;
+import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskRunDto;
 
 /** Builders for the objects most tests need. */
 public final class SlingshotFixtures {
@@ -50,6 +51,20 @@ public final class SlingshotFixtures {
 
 	public static SlingshotTaskDto taskDto(String id, String name) {
 		return SlingshotTaskDto.builder().id(id).name(name).build();
+	}
+
+	public static SlingshotTaskRunDto runDto(String id, String taskId, String status) {
+		return SlingshotTaskRunDto.builder().id(id).taskId(taskId).status(status).build();
+	}
+
+	public static SlingshotTaskSnapshot taskSnapshot(
+			SlingshotTaskDto task, SlingshotTaskRunDto... runs) {
+		return new SlingshotTaskSnapshot(task, List.of(runs));
+	}
+
+	public static SlingshotProjectSnapshot projectSnapshot(
+			SlingshotProjectDto project, SlingshotTaskSnapshot... tasks) {
+		return new SlingshotProjectSnapshot(new ObjectId(), project, List.of(tasks));
 	}
 
 	/** Snapshot of a project whose tasks have no runs. */

@@ -1,21 +1,20 @@
 package com.publicissapient.kpidashboard.slingshot.mapper;
 
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 
 import org.springframework.stereotype.Component;
 
 import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotProject;
 import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotTask;
+import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotTaskRun;
 import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotTaskSyncSchedule;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotProjectDto;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskDto;
+import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskRunDto;
 
 /**
  * Copies Slingshot API data onto persisted entities. Targets are passed in so existing documents
- * (and their ids) are updated in place. Timestamps are stored in UTC.
+ * (and their ids) are updated in place.
  */
 @Component
 public class SlingshotEntityMapper {
@@ -26,8 +25,8 @@ public class SlingshotEntityMapper {
 		target.setDescription(source.getDescription());
 		target.setGitUrl(source.getGitUrl());
 		target.setCreatedBy(source.getCreatedBy());
-		target.setCreatedAt(toUtc(source.getCreatedAt()));
-		target.setUpdatedAt(toUtc(source.getUpdatedAt()));
+		target.setCreatedAt(source.getCreatedAt());
+		target.setUpdatedAt(source.getUpdatedAt());
 		return target;
 	}
 
@@ -40,8 +39,24 @@ public class SlingshotEntityMapper {
 		target.setIssueId(source.getIssueId());
 		target.setSchedule(toSchedule(source.getSchedule()));
 		target.setCreatedBy(source.getCreatedBy());
-		target.setCreatedAt(toUtc(source.getCreatedAt()));
-		target.setUpdatedAt(toUtc(source.getUpdatedAt()));
+		target.setCreatedAt(source.getCreatedAt());
+		target.setUpdatedAt(source.getUpdatedAt());
+		return target;
+	}
+
+	public SlingshotTaskRun toTaskRunEntity(SlingshotTaskRunDto source, SlingshotTaskRun target) {
+		target.setRunId(source.getId());
+		target.setTaskId(source.getTaskId());
+		target.setProjectId(source.getProjectId());
+		target.setRunName(source.getRunName());
+		target.setStatus(source.getStatus());
+		target.setStartedBy(source.getStartedBy());
+		target.setStartedAt(source.getStartedAt());
+		target.setFinishedAt(source.getFinishedAt());
+		target.setCommit(source.getCommit());
+		target.setBranchName(source.getBranchName());
+		target.setCreatedAt(source.getCreatedAt());
+		target.setUpdatedAt(source.getUpdatedAt());
 		return target;
 	}
 
@@ -54,9 +69,5 @@ public class SlingshotEntityMapper {
 		schedule.setEnabled(source.getEnabled());
 		schedule.setTimezone(source.getTimezone());
 		return schedule;
-	}
-
-	private static LocalDateTime toUtc(Instant instant) {
-		return instant == null ? null : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
 	}
 }

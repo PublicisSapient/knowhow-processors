@@ -139,8 +139,8 @@ class SlingshotProcessorJobExecutorTest {
 	void processorSettings_ReturnConfiguredValues() {
 		SlingshotProcessor processor = executor.getProcessor();
 
-		assertEquals(ProcessorConstants.SLINGSHOT, processor.getProcessorName());
-		assertEquals(ProcessorType.AGILE_TOOL, processor.getProcessorType());
+		assertEquals(SlingshotConstants.PROCESSOR_NAME, processor.getProcessorName());
+		assertEquals(ProcessorType.AI_DATA, processor.getProcessorType());
 		assertTrue(processor.isActive());
 		assertTrue(processor.isOnline());
 		assertFalse(processor.isLastSuccess());

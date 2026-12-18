@@ -62,7 +62,7 @@ public class SlingshotProcessorJobExecutor extends ProcessorJobExecutor<Slingsho
 			SlingshotProcessorRepository slingshotProcessorRepository,
 			ProcessorExecutionTraceLogService processorExecutionTraceLogService, JobLauncher jobLauncher,
 			@Qualifier(SlingshotConstants.JOB_NAME) Job fetchSlingshotDataJob, @Value("${slingshot.cron}") String cron) {
-		super(taskScheduler, ProcessorConstants.SLINGSHOT);
+		super(taskScheduler, SlingshotConstants.PROCESSOR_NAME);
 		this.projectConfigRepository = projectConfigRepository;
 		this.projectToolConfigRepository = projectToolConfigRepository;
 		this.slingshotProcessorRepository = slingshotProcessorRepository;

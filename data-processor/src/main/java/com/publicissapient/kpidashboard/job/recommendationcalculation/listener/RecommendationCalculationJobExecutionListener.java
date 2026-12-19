@@ -66,6 +66,14 @@ public class RecommendationCalculationJobExecutionListener implements JobExecuti
 		// Validate AI Gateway configuration using the client's built-in validator
 		AiProvidersResponseDTO aiProviders = aiGatewayClient.getProviders();
 
+		if (aiProviders == null) {
+			log.warn(
+					"{} AI Gateway did not return its providers (the HTTP status is logged by AiGatewayClient)."
+							+ " The job continues but its AI Gateway calls may fail",
+					JobConstants.LOG_PREFIX_RECOMMENDATION);
+			return;
+		}
+
 		log.info(
 				"{} AI Gateway configuration validated successfully. Available providers: {}",
 				JobConstants.LOG_PREFIX_RECOMMENDATION,

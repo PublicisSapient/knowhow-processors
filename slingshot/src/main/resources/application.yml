@@ -31,6 +31,13 @@ spring:
       enabled: false
   application:
     name: Slingshot-Processor
+  task:
+    execution:
+      thread-name-prefix: task-
+      pool:
+        core-size: 2
+        max-size: 8
+        queue-capacity: 100
   rabbitmq:
     host: '${RABBITMQ_HOST:}'
     virtual-host: '${RABBITMQ_VIRTUAL_HOST:/}'
@@ -57,18 +64,23 @@ slingshot:
   maxRetries: 3
   # Task run responses embed full workflow definitions and can be large
   maxResponseSize: 16MB
+  # Page size used when fetching paginated lists from the Slingshot API
+  pageSize: 100
+  runDetail:
+    enabled: true
 
 logging:
   file:
     name: ./logs/slingshot.log
   level:
-    "[com.publicissapient.kpidashboard]": DEBUG
-    "[com.publicissapient.kpidashboard.processor]": DEBUG
+    "[com.publicissapient.kpidashboard]": INFO
+    "[com.publicissapient.kpidashboard.slingshot]": DEBUG
 
 server:
   port: 50027
 
-aesEncryptionKey: ''
+# AES key used to decrypt connection PATs; supplied via environment, no default
+aesEncryptionKey: '${AES_ENCRYPTION_KEY}'
 
 notification:
   switch: true
@@ -84,7 +96,7 @@ togglz:
     use-management-port: false
     enabled: true
     path: /togglz-console
-    secured: false
+    secured: true
 
 # Spring boot actuator properties
 management:

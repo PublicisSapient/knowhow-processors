@@ -17,25 +17,24 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication(exclude = DataSourceAutoConfiguration.class)
 @EnableCaching
-@ComponentScan(basePackages = {"com.publicissapient"})
+@ComponentScan(basePackages = {"com.publicissapient", "com.knowhow.retro.notifications"})
 @EnableMongoRepositories(basePackages = {"com.publicissapient.**.repository"})
 @EnableBatchProcessing
 @EnableAsync
 @EnableScheduling
 public class SlingshotApplication {
 
-    public static void main(String[] args) {
-        SpringApplication.run(SlingshotApplication.class, args);
-    }
+	public static void main(String[] args) {
+		SpringApplication.run(SlingshotApplication.class, args);
+	}
 
-    /** In-memory store for Spring Batch job metadata (required by @EnableBatchProcessing). */
-    @Bean
-    public DataSource dataSource() {
-        return new EmbeddedDatabaseBuilder()
-                .setType(EmbeddedDatabaseType.H2)
-                .addScript("classpath:org/springframework/batch/core/schema-drop-h2.sql")
-                .addScript("classpath:org/springframework/batch/core/schema-h2.sql")
-                .build();
-    }
-
+	/** In-memory store for Spring Batch job metadata (required by @EnableBatchProcessing). */
+	@Bean
+	public DataSource dataSource() {
+		return new EmbeddedDatabaseBuilder()
+				.setType(EmbeddedDatabaseType.H2)
+				.addScript("classpath:org/springframework/batch/core/schema-drop-h2.sql")
+				.addScript("classpath:org/springframework/batch/core/schema-h2.sql")
+				.build();
+	}
 }

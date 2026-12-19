@@ -15,7 +15,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.publicissapient.kpidashboard.common.model.application.ProjectToolConfig;
+import com.publicissapient.kpidashboard.common.model.processortool.ProcessorToolConnection;
 import com.publicissapient.kpidashboard.slingshot.exception.SlingshotException;
 import com.publicissapient.kpidashboard.slingshot.model.SlingshotProjectSnapshot;
 import com.publicissapient.kpidashboard.slingshot.service.SlingshotProjectDataService;
@@ -28,7 +28,7 @@ class SlingshotProjectProcessorTest {
 
 	@InjectMocks private SlingshotProjectProcessor processor;
 
-	private final ProjectToolConfig toolConfig =
+	private final ProcessorToolConnection toolConfig =
 			toolConfig(new ObjectId(), new ObjectId(), "project-1");
 
 	@Test
@@ -46,6 +46,7 @@ class SlingshotProjectProcessorTest {
 		SlingshotException failure = new SlingshotException("No usable slingshot token");
 		when(slingshotProjectDataService.fetchProjectData(toolConfig)).thenThrow(failure);
 
-		assertSame(failure, assertThrows(SlingshotException.class, () -> processor.process(toolConfig)));
+		assertSame(
+				failure, assertThrows(SlingshotException.class, () -> processor.process(toolConfig)));
 	}
 }

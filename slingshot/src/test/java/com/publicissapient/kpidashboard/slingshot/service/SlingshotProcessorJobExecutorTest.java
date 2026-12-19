@@ -1,6 +1,6 @@
 package com.publicissapient.kpidashboard.slingshot.service;
 
-import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.toolConfig;
+import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.projectToolConfig;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -106,10 +106,11 @@ class SlingshotProcessorJobExecutorTest {
 	private void givenSlingshotConfiguredFor(ProjectBasicConfig... projects) {
 		List<ProjectToolConfig> toolConfigs = new ArrayList<>();
 		for (ProjectBasicConfig project : projects) {
-			toolConfigs.add(toolConfig(project.getId(), new ObjectId(), "slingshot-" + id(project)));
+			toolConfigs.add(
+					projectToolConfig(project.getId(), new ObjectId(), "slingshot-" + id(project)));
 		}
 		// a tool config that is not linked to any project must not break the selection
-		toolConfigs.add(toolConfig(null, new ObjectId(), "orphan"));
+		toolConfigs.add(projectToolConfig(null, new ObjectId(), "orphan"));
 		when(projectToolConfigRepository.findByToolName(ProcessorConstants.SLINGSHOT))
 				.thenReturn(toolConfigs);
 	}
@@ -126,7 +127,8 @@ class SlingshotProcessorJobExecutorTest {
 				.thenAnswer(invocation -> execution(invocation.getArgument(1), status, skippedProjects));
 	}
 
-	private static JobExecution execution(JobParameters params, BatchStatus status, long skippedProjects) {
+	private static JobExecution execution(
+			JobParameters params, BatchStatus status, long skippedProjects) {
 		JobExecution execution =
 				new JobExecution(new JobInstance(1L, SlingshotConstants.JOB_NAME), 1L, params);
 		execution.setStatus(status);
@@ -150,7 +152,8 @@ class SlingshotProcessorJobExecutorTest {
 	}
 
 	@Test
-	@DisplayName("Should run the job once per project with slingshot configured and record each success")
+	@DisplayName(
+			"Should run the job once per project with slingshot configured and record each success")
 	void execute_ConfiguredProjects_RunsJobPerProjectAndRecordsSuccess() throws Exception {
 		givenActiveProjects(projectA, projectWithoutSlingshot, projectB);
 		givenSlingshotConfiguredFor(projectA, projectB);

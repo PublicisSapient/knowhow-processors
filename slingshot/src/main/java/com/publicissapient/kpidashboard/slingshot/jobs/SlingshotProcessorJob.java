@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 
-import com.publicissapient.kpidashboard.common.model.application.ProjectToolConfig;
+import com.publicissapient.kpidashboard.common.model.processortool.ProcessorToolConnection;
 import com.publicissapient.kpidashboard.slingshot.constant.SlingshotConstants;
 import com.publicissapient.kpidashboard.slingshot.exception.SlingshotException;
 import com.publicissapient.kpidashboard.slingshot.listener.SlingshotSkipListener;
@@ -42,12 +42,14 @@ public class SlingshotProcessorJob {
 
 	@Bean(SlingshotConstants.JOB_NAME)
 	public Job fetchSlingshotDataJob() {
-		return new JobBuilder(SlingshotConstants.JOB_NAME, jobRepository).start(fetchSlingshotDataStep()).build();
+		return new JobBuilder(SlingshotConstants.JOB_NAME, jobRepository)
+				.start(fetchSlingshotDataStep())
+				.build();
 	}
 
 	private Step fetchSlingshotDataStep() {
 		return new StepBuilder("Fetch Slingshot Data", jobRepository)
-				.<ProjectToolConfig, SlingshotProjectSnapshot>chunk(chunkSize, transactionManager)
+				.<ProcessorToolConnection, SlingshotProjectSnapshot>chunk(chunkSize, transactionManager)
 				.reader(slingshotToolConfigReader)
 				.processor(slingshotProjectProcessor)
 				.writer(slingshotProjectWriter)

@@ -1,19 +1,15 @@
 package com.publicissapient.kpidashboard.slingshot.writer;
 
 import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.projectDto;
-import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.projectSnapshot;
 import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.runDto;
-import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.snapshot;
 import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.taskDto;
-import static com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures.taskSnapshot;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.batch.item.Chunk;
@@ -36,73 +31,101 @@ import org.springframework.batch.item.Chunk;
 import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotProject;
 import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotTask;
 import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotTaskRun;
+import com.publicissapient.kpidashboard.common.model.slingshot.SlingshotWorkflow;
 import com.publicissapient.kpidashboard.common.repository.slingshot.SlingshotProjectRepository;
 import com.publicissapient.kpidashboard.common.repository.slingshot.SlingshotTaskRepository;
 import com.publicissapient.kpidashboard.common.repository.slingshot.SlingshotTaskRunRepository;
+import com.publicissapient.kpidashboard.common.repository.slingshot.SlingshotWorkflowRepository;
+import com.publicissapient.kpidashboard.slingshot.constant.SlingshotConstants;
 import com.publicissapient.kpidashboard.slingshot.mapper.SlingshotEntityMapper;
+import com.publicissapient.kpidashboard.slingshot.model.SlingshotProcessor;
+import com.publicissapient.kpidashboard.slingshot.model.SlingshotProjectSnapshot;
+import com.publicissapient.kpidashboard.slingshot.model.SlingshotTaskSnapshot;
+import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotProjectDto;
+import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskDto;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskRunDto;
+import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotWorkflowDto;
+import com.publicissapient.kpidashboard.slingshot.repository.SlingshotProcessorRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SlingshotProjectWriter Tests")
 class SlingshotProjectWriterTest {
 
+	private final ObjectId processorId = new ObjectId();
+	private final ObjectId basicProjectConfigId = new ObjectId();
+	private final ObjectId projectToolConfigId = new ObjectId();
+
 	@Mock private SlingshotProjectRepository projectRepository;
 	@Mock private SlingshotTaskRepository taskRepository;
 	@Mock private SlingshotTaskRunRepository runRepository;
+	@Mock private SlingshotWorkflowRepository workflowRepository;
+	@Mock private SlingshotProcessorRepository processorRepository;
 
-	@Captor private ArgumentCaptor<List<SlingshotProject>> projectsCaptor;
 	@Captor private ArgumentCaptor<List<SlingshotTask>> tasksCaptor;
 	@Captor private ArgumentCaptor<List<SlingshotTaskRun>> runsCaptor;
+	@Captor private ArgumentCaptor<List<SlingshotWorkflow>> workflowsCaptor;
+	@Captor private ArgumentCaptor<SlingshotProject> projectCaptor;
 
 	private SlingshotProjectWriter writer;
 
 	@BeforeEach
 	void setUp() {
+		SlingshotProcessor processor = SlingshotProcessor.prototype();
+		processor.setId(processorId);
+		lenient()
+				.when(processorRepository.findByProcessorName(SlingshotConstants.PROCESSOR_NAME))
+				.thenReturn(processor);
+		// repositories return what they are asked to save, like a real save would
+		lenient()
+				.when(taskRepository.saveAll(anyList()))
+				.thenAnswer(invocation -> invocation.getArgument(0));
+		lenient()
+				.when(runRepository.saveAll(anyList()))
+				.thenAnswer(invocation -> invocation.getArgument(0));
+		lenient()
+				.when(workflowRepository.saveAll(anyList()))
+				.thenAnswer(invocation -> invocation.getArgument(0));
 		writer =
 				new SlingshotProjectWriter(
-						projectRepository, taskRepository, runRepository, new SlingshotEntityMapper());
+						projectRepository,
+						taskRepository,
+						runRepository,
+						workflowRepository,
+						processorRepository,
+						new SlingshotEntityMapper());
+	}
+
+	private SlingshotProjectSnapshot snapshotOf(
+			ObjectId basicProjectId,
+			SlingshotProjectDto project,
+			List<SlingshotTaskSnapshot> tasks,
+			List<SlingshotWorkflowDto> workflows) {
+		return new SlingshotProjectSnapshot(
+				basicProjectId, projectToolConfigId, project, tasks, workflows);
+	}
+
+	private SlingshotProjectSnapshot snapshotOf(
+			SlingshotProjectDto project, List<SlingshotTaskSnapshot> tasks) {
+		return snapshotOf(basicProjectConfigId, project, tasks, List.of());
 	}
 
 	private void givenNoExistingDocuments() {
-		when(taskRepository.findByTaskIdIn(anyCollection())).thenReturn(List.of());
-		when(projectRepository.findByProjectIdIn(anyCollection())).thenReturn(List.of());
+		lenient()
+				.when(taskRepository.findByBasicProjectConfigIdAndTaskIdIn(any(), anyCollection()))
+				.thenReturn(List.of());
+		lenient()
+				.when(runRepository.findByBasicProjectConfigIdAndRunIdIn(any(), anyCollection()))
+				.thenReturn(List.of());
+		lenient()
+				.when(workflowRepository.findByBasicProjectConfigIdAndWorkflowIdIn(any(), anyCollection()))
+				.thenReturn(List.of());
+		lenient()
+				.when(projectRepository.findByBasicProjectConfigIdAndProjectIdIn(any(), anyCollection()))
+				.thenReturn(List.of());
 	}
 
-	/** Mimics Mongo: assigns ids to new documents and returns what was saved. */
-	private void givenTaskSaveAssignsIds() {
-		when(taskRepository.saveAll(anyList()))
-				.thenAnswer(
-						invocation -> {
-							List<SlingshotTask> tasks = invocation.getArgument(0);
-							tasks.stream()
-									.filter(task -> task.getId() == null)
-									.forEach(task -> task.setId(new ObjectId()));
-							return tasks;
-						});
-	}
-
-	private static SlingshotTask existingTask(String taskId, String name) {
-		SlingshotTask task = new SlingshotTask();
-		task.setId(new ObjectId());
-		task.setTaskId(taskId);
-		task.setTaskName(name);
-		return task;
-	}
-
-	private static SlingshotProject existingProject(String projectId, String name) {
-		SlingshotProject project = new SlingshotProject();
-		project.setId(new ObjectId());
-		project.setProjectId(projectId);
-		project.setName(name);
-		return project;
-	}
-
-	private static SlingshotTaskRun existingRun(String runId, String status) {
-		SlingshotTaskRun run = new SlingshotTaskRun();
-		run.setId(new ObjectId());
-		run.setRunId(runId);
-		run.setStatus(status);
-		return run;
+	private static ObjectId any() {
+		return org.mockito.ArgumentMatchers.any(ObjectId.class);
 	}
 
 	@Test
@@ -110,219 +133,267 @@ class SlingshotProjectWriterTest {
 	void write_EmptyChunk_SavesNothing() {
 		writer.write(new Chunk<>());
 
-		verifyNoInteractions(projectRepository, taskRepository, runRepository);
+		verifyNoInteractions(projectRepository, taskRepository, runRepository, workflowRepository);
 	}
 
 	@Test
-	@DisplayName("Should insert new tasks first and reference them from the new project")
-	void write_NewProjectWithTasks_InsertsTasksThenProject() {
+	@DisplayName("Should save a new project, its tasks and runs, all tied to the KnowHOW project")
+	void write_NewProject_SavesEverythingWithScope() {
 		givenNoExistingDocuments();
-		givenTaskSaveAssignsIds();
+		SlingshotTaskRunDto run = runDto("run-1", "task-1", "completed");
+		run.setProjectId("project-1");
+		SlingshotTaskDto task = taskDto("task-1", "Default");
+		task.setProjectId("project-1");
 
 		writer.write(
 				Chunk.of(
-						snapshot(
+						snapshotOf(
 								projectDto("project-1", "knowhow-test"),
-								taskDto("task-1", "Default"),
-								taskDto("task-2", "Solid check"))));
+								List.of(new SlingshotTaskSnapshot(task, List.of(run))))));
 
-		InOrder inOrder = inOrder(taskRepository, projectRepository);
-		inOrder.verify(taskRepository).saveAll(tasksCaptor.capture());
-		inOrder.verify(projectRepository).saveAll(projectsCaptor.capture());
-		List<SlingshotTask> savedTasks = tasksCaptor.getValue();
-		assertEquals(List.of("task-1", "task-2"), savedTasks.stream().map(SlingshotTask::getTaskId).toList());
-		assertEquals(
-				List.of("Default", "Solid check"), savedTasks.stream().map(SlingshotTask::getTaskName).toList());
-
-		assertEquals(1, projectsCaptor.getValue().size());
-		SlingshotProject savedProject = projectsCaptor.getValue().get(0);
-		assertNull(savedProject.getId());
-		assertEquals("project-1", savedProject.getProjectId());
-		assertEquals("knowhow-test", savedProject.getName());
-		assertEquals(savedTasks, savedProject.getSlingshotTaskList());
-		savedProject.getSlingshotTaskList().forEach(task -> assertNotNull(task.getId()));
-		verifyNoInteractions(runRepository);
+		verify(projectRepository).save(projectCaptor.capture());
+		verify(taskRepository).saveAll(tasksCaptor.capture());
+		verify(runRepository).saveAll(runsCaptor.capture());
+		SlingshotProject project = projectCaptor.getValue();
+		SlingshotTask savedTask = tasksCaptor.getValue().get(0);
+		SlingshotTaskRun savedRun = runsCaptor.getValue().get(0);
+		assertNull(project.getId());
+		assertEquals("project-1", project.getProjectId());
+		assertEquals("knowhow-test", project.getName());
+		assertEquals("task-1", savedTask.getTaskId());
+		assertEquals("project-1", savedTask.getProjectId());
+		assertEquals("run-1", savedRun.getRunId());
+		assertEquals("task-1", savedRun.getTaskId());
+		assertEquals("project-1", savedRun.getProjectId());
+		for (ObjectId[] ids :
+				List.of(
+						new ObjectId[] {
+							project.getProcessorId(),
+							project.getBasicProjectConfigId(),
+							project.getProjectToolConfigId()
+						},
+						new ObjectId[] {
+							savedTask.getProcessorId(),
+							savedTask.getBasicProjectConfigId(),
+							savedTask.getProjectToolConfigId()
+						},
+						new ObjectId[] {
+							savedRun.getProcessorId(),
+							savedRun.getBasicProjectConfigId(),
+							savedRun.getProjectToolConfigId()
+						})) {
+			assertEquals(processorId, ids[0]);
+			assertEquals(basicProjectConfigId, ids[1]);
+			assertEquals(projectToolConfigId, ids[2]);
+		}
 	}
 
 	@Test
-	@DisplayName("Should update existing project and task documents in place")
+	@DisplayName(
+			"Should look documents up within the KnowHOW project, so other projects are untouched")
+	void write_ExistingLookups_AreScopedToTheKnowHowProject() {
+		givenNoExistingDocuments();
+
+		writer.write(
+				Chunk.of(
+						snapshotOf(
+								projectDto("project-1", "knowhow-test"),
+								List.of(
+										new SlingshotTaskSnapshot(
+												taskDto("task-1", "Default"),
+												List.of(runDto("run-1", "task-1", "running")))))));
+
+		verify(projectRepository)
+				.findByBasicProjectConfigIdAndProjectIdIn(basicProjectConfigId, List.of("project-1"));
+		verify(taskRepository)
+				.findByBasicProjectConfigIdAndTaskIdIn(basicProjectConfigId, Set.of("task-1"));
+		verify(runRepository)
+				.findByBasicProjectConfigIdAndRunIdIn(basicProjectConfigId, Set.of("run-1"));
+	}
+
+	@Test
+	@DisplayName(
+			"Should keep separate documents when two KnowHOW projects use the same Slingshot project")
+	void write_SameSlingshotProjectForTwoKnowHowProjects_KeepsSeparateDocuments() {
+		ObjectId otherBasicProjectConfigId = new ObjectId();
+		givenNoExistingDocuments();
+
+		writer.write(
+				Chunk.of(
+						snapshotOf(
+								basicProjectConfigId,
+								projectDto("project-1", "one"),
+								List.of(new SlingshotTaskSnapshot(taskDto("task-1", "Default"), List.of())),
+								List.of()),
+						snapshotOf(
+								otherBasicProjectConfigId,
+								projectDto("project-1", "one"),
+								List.of(new SlingshotTaskSnapshot(taskDto("task-1", "Default"), List.of())),
+								List.of())));
+
+		verify(projectRepository, org.mockito.Mockito.times(2)).save(projectCaptor.capture());
+		List<SlingshotProject> savedProjects = projectCaptor.getAllValues();
+		assertNotEquals(savedProjects.get(0), savedProjects.get(1));
+		assertEquals(basicProjectConfigId, savedProjects.get(0).getBasicProjectConfigId());
+		assertEquals(otherBasicProjectConfigId, savedProjects.get(1).getBasicProjectConfigId());
+		verify(taskRepository)
+				.findByBasicProjectConfigIdAndTaskIdIn(basicProjectConfigId, Set.of("task-1"));
+		verify(taskRepository)
+				.findByBasicProjectConfigIdAndTaskIdIn(otherBasicProjectConfigId, Set.of("task-1"));
+	}
+
+	@Test
+	@DisplayName(
+			"Should update stored documents in place, so saving the same data again adds no duplicates")
 	void write_ExistingDocuments_UpdatesThemInPlace() {
-		SlingshotTask task = existingTask("task-1", "old task name");
-		SlingshotProject project = existingProject("project-1", "old project name");
-		when(taskRepository.findByTaskIdIn(anyCollection())).thenReturn(List.of(task));
-		when(projectRepository.findByProjectIdIn(anyCollection())).thenReturn(List.of(project));
-		givenTaskSaveAssignsIds();
-		ObjectId taskId = task.getId();
-		ObjectId projectId = project.getId();
+		SlingshotProject project = new SlingshotProject();
+		project.setId(new ObjectId());
+		project.setProjectId("project-1");
+		project.setName("old project name");
+		SlingshotTask task = new SlingshotTask();
+		task.setId(new ObjectId());
+		task.setTaskId("task-1");
+		SlingshotTaskRun run = new SlingshotTaskRun();
+		run.setId(new ObjectId());
+		run.setRunId("run-1");
+		run.setStatus("running");
+		SlingshotWorkflow workflow = new SlingshotWorkflow();
+		workflow.setId(new ObjectId());
+		workflow.setWorkflowId("workflow-1");
+		givenNoExistingDocuments();
+		when(projectRepository.findByBasicProjectConfigIdAndProjectIdIn(any(), anyCollection()))
+				.thenReturn(List.of(project));
+		when(taskRepository.findByBasicProjectConfigIdAndTaskIdIn(any(), anyCollection()))
+				.thenReturn(List.of(task));
+		when(runRepository.findByBasicProjectConfigIdAndRunIdIn(any(), anyCollection()))
+				.thenReturn(List.of(run));
+		when(workflowRepository.findByBasicProjectConfigIdAndWorkflowIdIn(any(), anyCollection()))
+				.thenReturn(List.of(workflow));
+		ObjectId projectDocId = project.getId();
+		ObjectId runDocId = run.getId();
 
 		writer.write(
-				Chunk.of(snapshot(projectDto("project-1", "renamed project"), taskDto("task-1", "renamed task"))));
+				Chunk.of(
+						snapshotOf(
+								basicProjectConfigId,
+								projectDto("project-1", "renamed project"),
+								List.of(
+										new SlingshotTaskSnapshot(
+												taskDto("task-1", "renamed task"),
+												List.of(runDto("run-1", "task-1", "completed")))),
+								List.of(SlingshotWorkflowDto.builder().id("workflow-1").name("Flow").build()))));
 
+		verify(projectRepository).save(projectCaptor.capture());
 		verify(taskRepository).saveAll(tasksCaptor.capture());
-		verify(projectRepository).saveAll(projectsCaptor.capture());
-		assertSame(task, tasksCaptor.getValue().get(0));
-		assertEquals(taskId, task.getId());
-		assertEquals("renamed task", task.getTaskName());
-		assertSame(project, projectsCaptor.getValue().get(0));
-		assertEquals(projectId, project.getId());
+		verify(runRepository).saveAll(runsCaptor.capture());
+		verify(workflowRepository).saveAll(workflowsCaptor.capture());
+		assertSame(project, projectCaptor.getValue());
+		assertEquals(projectDocId, project.getId());
 		assertEquals("renamed project", project.getName());
-		assertEquals(List.of(task), project.getSlingshotTaskList());
+		assertSame(task, tasksCaptor.getValue().get(0));
+		assertEquals("renamed task", task.getTaskName());
+		assertSame(run, runsCaptor.getValue().get(0));
+		assertEquals(runDocId, run.getId());
+		assertEquals("completed", run.getStatus());
+		assertSame(workflow, workflowsCaptor.getValue().get(0));
+		assertEquals("Flow", workflow.getName());
 	}
 
 	@Test
-	@DisplayName("Should keep only the latest snapshot when a project appears twice in a chunk")
-	void write_SameProjectTwice_SavesLatestSnapshotOnce() {
+	@DisplayName("Should save the workflows used by the project, tied to the KnowHOW project")
+	void write_Workflows_AreSavedWithScope() {
 		givenNoExistingDocuments();
-		givenTaskSaveAssignsIds();
+		SlingshotWorkflowDto dto =
+				SlingshotWorkflowDto.builder()
+						.id("workflow-1")
+						.name("Java SOLID Compliance Review Workflow")
+						.version(4)
+						.build();
+		dto.setNodeTypes(List.of("control-start", "llm", "control-end"));
 
 		writer.write(
 				Chunk.of(
-						snapshot(projectDto("project-1", "first"), taskDto("task-1", "Default")),
-						snapshot(projectDto("project-1", "second"), taskDto("task-2", "Solid check"))));
+						snapshotOf(
+								basicProjectConfigId, projectDto("project-1", "p"), List.of(), List.of(dto))));
 
-		verify(projectRepository).findByProjectIdIn(List.of("project-1"));
-		verify(taskRepository).saveAll(tasksCaptor.capture());
-		verify(projectRepository).saveAll(projectsCaptor.capture());
-		assertEquals(List.of("task-2"), tasksCaptor.getValue().stream().map(SlingshotTask::getTaskId).toList());
-		assertEquals(1, projectsCaptor.getValue().size());
-		assertEquals("second", projectsCaptor.getValue().get(0).getName());
+		verify(workflowRepository).saveAll(workflowsCaptor.capture());
+		SlingshotWorkflow saved = workflowsCaptor.getValue().get(0);
+		assertEquals("workflow-1", saved.getWorkflowId());
+		assertEquals("Java SOLID Compliance Review Workflow", saved.getName());
+		assertEquals(List.of("control-start", "llm", "control-end"), saved.getNodeTypes());
+		assertEquals(basicProjectConfigId, saved.getBasicProjectConfigId());
+		assertEquals(projectToolConfigId, saved.getProjectToolConfigId());
+		assertEquals(processorId, saved.getProcessorId());
 	}
 
 	@Test
-	@DisplayName("Should save a task shared by two projects once and reference it from both")
-	void write_TaskSharedByTwoProjects_SavesItOnce() {
+	@DisplayName(
+			"Should save a project without tasks, runs or workflows and leave those collections alone")
+	void write_ProjectWithoutChildren_SavesOnlyTheProject() {
 		givenNoExistingDocuments();
-		givenTaskSaveAssignsIds();
 
-		writer.write(
-				Chunk.of(
-						snapshot(projectDto("project-1", "one"), taskDto("task-1", "first copy")),
-						snapshot(projectDto("project-2", "two"), taskDto("task-1", "second copy"))));
+		writer.write(Chunk.of(snapshotOf(projectDto("project-1", "knowhow-test"), List.of())));
 
-		verify(taskRepository).findByTaskIdIn(Set.of("task-1"));
-		verify(taskRepository).saveAll(tasksCaptor.capture());
-		verify(projectRepository).saveAll(projectsCaptor.capture());
-		List<SlingshotTask> savedTasks = tasksCaptor.getValue();
-		assertEquals(1, savedTasks.size());
-		assertEquals("second copy", savedTasks.get(0).getTaskName());
-		assertEquals(2, projectsCaptor.getValue().size());
-		projectsCaptor.getValue().forEach(project -> assertEquals(savedTasks, project.getSlingshotTaskList()));
-	}
-
-	@Test
-	@DisplayName("Should save a project without tasks and leave the task collection alone")
-	void write_ProjectWithoutTasks_SavesOnlyTheProject() {
-		when(projectRepository.findByProjectIdIn(anyCollection())).thenReturn(List.of());
-
-		writer.write(Chunk.of(snapshot(projectDto("project-1", "knowhow-test"))));
-
-		verifyNoInteractions(taskRepository, runRepository);
-		verify(projectRepository).saveAll(projectsCaptor.capture());
-		assertTrue(projectsCaptor.getValue().get(0).getSlingshotTaskList().isEmpty());
+		verify(projectRepository).save(projectCaptor.capture());
+		verifyNoInteractions(taskRepository, runRepository, workflowRepository);
+		assertEquals("project-1", projectCaptor.getValue().getProjectId());
 	}
 
 	@Test
 	@DisplayName("Should update the first match when duplicate documents already exist")
 	void write_DuplicateExistingDocuments_UpdatesFirstMatch() {
-		SlingshotTask firstTask = existingTask("task-1", "first");
-		SlingshotTask duplicateTask = existingTask("task-1", "duplicate");
-		SlingshotProject firstProject = existingProject("project-1", "first");
-		SlingshotProject duplicateProject = existingProject("project-1", "duplicate");
-		SlingshotTaskRun firstRun = existingRun("run-1", "running");
-		SlingshotTaskRun duplicateRun = existingRun("run-1", "running");
-		when(taskRepository.findByTaskIdIn(anyCollection())).thenReturn(List.of(firstTask, duplicateTask));
-		when(projectRepository.findByProjectIdIn(anyCollection()))
-				.thenReturn(List.of(firstProject, duplicateProject));
-		when(runRepository.findByRunIdIn(anyCollection())).thenReturn(List.of(firstRun, duplicateRun));
-		givenTaskSaveAssignsIds();
+		SlingshotTask firstTask = new SlingshotTask();
+		firstTask.setId(new ObjectId());
+		firstTask.setTaskId("task-1");
+		SlingshotTask duplicateTask = new SlingshotTask();
+		duplicateTask.setId(new ObjectId());
+		duplicateTask.setTaskId("task-1");
+		givenNoExistingDocuments();
+		when(taskRepository.findByBasicProjectConfigIdAndTaskIdIn(any(), anyCollection()))
+				.thenReturn(List.of(firstTask, duplicateTask));
 
 		writer.write(
 				Chunk.of(
-						projectSnapshot(
+						snapshotOf(
 								projectDto("project-1", "knowhow-test"),
-								taskSnapshot(taskDto("task-1", "Default"), runDto("run-1", "task-1", "completed")))));
+								List.of(new SlingshotTaskSnapshot(taskDto("task-1", "Default"), List.of())))));
 
 		verify(taskRepository).saveAll(tasksCaptor.capture());
-		verify(projectRepository).saveAll(projectsCaptor.capture());
-		verify(runRepository).saveAll(runsCaptor.capture());
 		assertEquals(List.of(firstTask), tasksCaptor.getValue());
-		assertEquals(List.of(firstProject), projectsCaptor.getValue());
-		assertEquals(List.of(firstRun), runsCaptor.getValue());
 	}
 
 	@Test
-	@DisplayName("Should insert the runs of every task, linked to their task and project")
-	void write_TasksWithRuns_InsertsEveryRun() {
-		givenNoExistingDocuments();
-		givenTaskSaveAssignsIds();
-		when(runRepository.findByRunIdIn(anyCollection())).thenReturn(List.of());
-		SlingshotTaskRunDto finishedRun = runDto("run-1", "task-1", "completed");
-		finishedRun.setProjectId("project-1");
-
-		writer.write(
-				Chunk.of(
-						projectSnapshot(
-								projectDto("project-1", "knowhow-test"),
-								taskSnapshot(
-										taskDto("task-1", "Default"), finishedRun, runDto("run-2", "task-1", "failed")),
-								taskSnapshot(
-										taskDto("task-2", "Solid check"), runDto("run-3", "task-2", "running")))));
-
-		verify(runRepository).findByRunIdIn(Set.of("run-1", "run-2", "run-3"));
-		verify(runRepository).saveAll(runsCaptor.capture());
-		List<SlingshotTaskRun> savedRuns = runsCaptor.getValue();
-		assertEquals(
-				List.of("run-1", "run-2", "run-3"),
-				savedRuns.stream().map(SlingshotTaskRun::getRunId).toList());
-		assertEquals(
-				List.of("task-1", "task-1", "task-2"),
-				savedRuns.stream().map(SlingshotTaskRun::getTaskId).toList());
-		assertEquals(
-				List.of("completed", "failed", "running"),
-				savedRuns.stream().map(SlingshotTaskRun::getStatus).toList());
-		assertEquals("project-1", savedRuns.get(0).getProjectId());
-		savedRuns.forEach(run -> assertNull(run.getId()));
-	}
-
-	@Test
-	@DisplayName("Should update a stored run in place, for example once it has finished")
-	void write_StoredRun_IsUpdatedInPlace() {
-		givenNoExistingDocuments();
-		givenTaskSaveAssignsIds();
-		SlingshotTaskRun storedRun = existingRun("run-1", "running");
-		ObjectId storedId = storedRun.getId();
-		when(runRepository.findByRunIdIn(anyCollection())).thenReturn(List.of(storedRun));
-
-		writer.write(
-				Chunk.of(
-						projectSnapshot(
-								projectDto("project-1", "knowhow-test"),
-								taskSnapshot(taskDto("task-1", "Default"), runDto("run-1", "task-1", "completed")))));
-
-		verify(runRepository).saveAll(runsCaptor.capture());
-		assertEquals(List.of(storedRun), runsCaptor.getValue());
-		assertEquals(storedId, storedRun.getId());
-		assertEquals("completed", storedRun.getStatus());
-	}
-
-	@Test
-	@DisplayName("Should save a run reported twice in a chunk once, with its latest state")
+	@DisplayName("Should save a run reported twice for one task once, with its latest state")
 	void write_SameRunReportedTwice_SavesLatestStateOnce() {
 		givenNoExistingDocuments();
-		givenTaskSaveAssignsIds();
-		when(runRepository.findByRunIdIn(anyCollection())).thenReturn(List.of());
 
 		writer.write(
 				Chunk.of(
-						projectSnapshot(
+						snapshotOf(
 								projectDto("project-1", "one"),
-								taskSnapshot(taskDto("task-1", "Default"), runDto("run-1", "task-1", "running"))),
-						projectSnapshot(
-								projectDto("project-2", "two"),
-								taskSnapshot(taskDto("task-1", "Default"), runDto("run-1", "task-1", "completed")))));
+								List.of(
+										new SlingshotTaskSnapshot(
+												taskDto("task-1", "Default"),
+												List.of(
+														runDto("run-1", "task-1", "running"),
+														runDto("run-1", "task-1", "completed")))))));
 
 		verify(runRepository).saveAll(runsCaptor.capture());
 		assertEquals(1, runsCaptor.getValue().size());
 		assertEquals("completed", runsCaptor.getValue().get(0).getStatus());
+	}
+
+	@Test
+	@DisplayName("Should still save when the processor document is not registered yet")
+	void write_ProcessorNotRegistered_SavesWithoutProcessorId() {
+		givenNoExistingDocuments();
+		when(processorRepository.findByProcessorName(SlingshotConstants.PROCESSOR_NAME))
+				.thenReturn(null);
+
+		writer.write(Chunk.of(snapshotOf(projectDto("project-1", "knowhow-test"), List.of())));
+
+		verify(projectRepository).save(projectCaptor.capture());
+		assertNull(projectCaptor.getValue().getProcessorId());
+		assertEquals(basicProjectConfigId, projectCaptor.getValue().getBasicProjectConfigId());
 	}
 }

@@ -11,6 +11,7 @@ import org.bson.types.ObjectId;
 
 import com.publicissapient.kpidashboard.common.constant.ProcessorConstants;
 import com.publicissapient.kpidashboard.common.model.application.ProjectToolConfig;
+import com.publicissapient.kpidashboard.common.model.processortool.ProcessorToolConnection;
 import com.publicissapient.kpidashboard.slingshot.model.SlingshotProjectSnapshot;
 import com.publicissapient.kpidashboard.slingshot.model.SlingshotTaskSnapshot;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotProjectDto;
@@ -34,7 +35,18 @@ public final class SlingshotFixtures {
 		}
 	}
 
-	public static ProjectToolConfig toolConfig(
+	public static ProcessorToolConnection toolConfig(
+			ObjectId basicProjectConfigId, ObjectId connectionId, String slingshotProjectId) {
+		ProcessorToolConnection toolConnection = new ProcessorToolConnection();
+		toolConnection.setId(new ObjectId());
+		toolConnection.setToolName(ProcessorConstants.SLINGSHOT);
+		toolConnection.setBasicProjectConfigId(basicProjectConfigId);
+		toolConnection.setConnectionId(connectionId);
+		toolConnection.setProjectId(slingshotProjectId);
+		return toolConnection;
+	}
+
+	public static ProjectToolConfig projectToolConfig(
 			ObjectId basicProjectConfigId, ObjectId connectionId, String slingshotProjectId) {
 		ProjectToolConfig toolConfig = new ProjectToolConfig();
 		toolConfig.setId(new ObjectId());
@@ -64,7 +76,8 @@ public final class SlingshotFixtures {
 
 	public static SlingshotProjectSnapshot projectSnapshot(
 			SlingshotProjectDto project, SlingshotTaskSnapshot... tasks) {
-		return new SlingshotProjectSnapshot(new ObjectId(), project, List.of(tasks));
+		return new SlingshotProjectSnapshot(
+				new ObjectId(), new ObjectId(), project, List.of(tasks), List.of());
 	}
 
 	/** Snapshot of a project whose tasks have no runs. */
@@ -72,6 +85,7 @@ public final class SlingshotFixtures {
 			SlingshotProjectDto project, SlingshotTaskDto... tasks) {
 		List<SlingshotTaskSnapshot> taskSnapshots =
 				Arrays.stream(tasks).map(task -> new SlingshotTaskSnapshot(task, List.of())).toList();
-		return new SlingshotProjectSnapshot(new ObjectId(), project, taskSnapshots);
+		return new SlingshotProjectSnapshot(
+				new ObjectId(), new ObjectId(), project, taskSnapshots, List.of());
 	}
 }

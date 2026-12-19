@@ -9,7 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
-import com.publicissapient.kpidashboard.common.model.application.ProjectToolConfig;
+import com.publicissapient.kpidashboard.common.model.processortool.ProcessorToolConnection;
 import com.publicissapient.kpidashboard.slingshot.exception.SlingshotException;
 import com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures;
 
@@ -37,9 +37,10 @@ class SlingshotSkipListenerTest {
 	}
 
 	@Test
-	@DisplayName("Should log the skipped project, its tool config and the failure with its stack trace")
+	@DisplayName(
+			"Should log the skipped project, its tool config and the failure with its stack trace")
 	void onSkipInProcess_FailedProject_LogsErrorWithCause() {
-		ProjectToolConfig toolConfig =
+		ProcessorToolConnection toolConfig =
 				SlingshotFixtures.toolConfig(new ObjectId(), new ObjectId(), "project-1");
 		SlingshotException failure = new SlingshotException("GET /projects/project-1 failed: HTTP 500");
 

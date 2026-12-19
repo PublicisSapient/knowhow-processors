@@ -39,6 +39,12 @@ public class SlingshotTaskDto {
 	private Map<String, Object> additionalData;
 	private Schedule schedule;
 
+	/** Workflow the task runs by default (task {@code additionalData.defaultWorkflow}), or null. */
+	public String defaultWorkflowId() {
+		Object workflow = additionalData == null ? null : additionalData.get("defaultWorkflow");
+		return workflow == null ? null : workflow.toString();
+	}
+
 	@Data
 	@Builder
 	@NoArgsConstructor

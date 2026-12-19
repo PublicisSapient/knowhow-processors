@@ -33,6 +33,7 @@ env:
   RALLY_NAME: knowhow-processors-rally
   SCM_NAME: knowhow-processors-knowhow-scm-processor
   DATA_PROCESSOR_NAME: knowhow-processors-data-processor
+  SLINGSHOT_PROCESSOR_NAME: knowhow-processors-slingshot
   DOCKERHUB_ORG: psknowhow
   DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }} # without .azurecr.io
   DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -244,6 +245,15 @@ jobs:
           push: ${{ inputs.push_to_dockerhub == 'yes' }}
           tags: |
             ${{ env.DOCKERHUB_ORG }}/${{ env.DATA_PROCESSOR_NAME }}:${{ inputs.tag_version }}
+
+      - name: Build and push Slingshot Processor Docker image to Docker Hub
+        if: ${{ inputs.push_to_dockerhub == 'yes' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: slingshot/
+          push: ${{ inputs.push_to_dockerhub == 'yes' }}
+          tags: |
+            ${{ env.DOCKERHUB_ORG }}/${{ env.SLINGSHOT_PROCESSOR_NAME }}:${{ inputs.tag_version }}
 
       - name: Bump to next development version
         run: |

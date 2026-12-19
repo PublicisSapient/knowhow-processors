@@ -41,7 +41,7 @@ import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.publicissapient.kpidashboard.common.model.application.ProjectToolConfig;
+import com.publicissapient.kpidashboard.common.model.processortool.ProcessorToolConnection;
 import com.publicissapient.kpidashboard.slingshot.constant.SlingshotConstants;
 import com.publicissapient.kpidashboard.slingshot.exception.SlingshotException;
 import com.publicissapient.kpidashboard.slingshot.listener.SlingshotSkipListener;
@@ -108,7 +108,7 @@ class SlingshotProcessorJobTest {
 						.toJobParameters());
 	}
 
-	private ProjectToolConfig toolConfigFor(String slingshotProjectId) {
+	private ProcessorToolConnection toolConfigFor(String slingshotProjectId) {
 		return toolConfig(basicProjectConfigId, new ObjectId(), slingshotProjectId);
 	}
 
@@ -126,9 +126,9 @@ class SlingshotProcessorJobTest {
 	@Test
 	@DisplayName("Should skip a project whose fetch fails, without retrying it, and write the rest")
 	void job_OneProjectFails_SkipsItAndWritesTheRest() throws Exception {
-		ProjectToolConfig first = toolConfigFor("project-1");
-		ProjectToolConfig failing = toolConfigFor("project-2");
-		ProjectToolConfig third = toolConfigFor("project-3");
+		ProcessorToolConnection first = toolConfigFor("project-1");
+		ProcessorToolConnection failing = toolConfigFor("project-2");
+		ProcessorToolConnection third = toolConfigFor("project-3");
 		SlingshotProjectSnapshot firstSnapshot = snapshot(projectDto("project-1", "one"));
 		SlingshotProjectSnapshot thirdSnapshot = snapshot(projectDto("project-3", "three"));
 		SlingshotException failure = new SlingshotException("GET /projects/project-2 failed: HTTP 500");
@@ -159,11 +159,14 @@ class SlingshotProcessorJobTest {
 	void job_ChunkSizeConfigured_WritesInChunksOfThatSize() throws Exception {
 		when(reader.read())
 				.thenReturn(
-						toolConfigFor("project-1"), toolConfigFor("project-2"), toolConfigFor("project-3"), null);
-		when(processor.process(any(ProjectToolConfig.class)))
+						toolConfigFor("project-1"),
+						toolConfigFor("project-2"),
+						toolConfigFor("project-3"),
+						null);
+		when(processor.process(any(ProcessorToolConnection.class)))
 				.thenAnswer(
 						invocation -> {
-							ProjectToolConfig toolConfig = invocation.getArgument(0);
+							ProcessorToolConnection toolConfig = invocation.getArgument(0);
 							return snapshot(projectDto(toolConfig.getProjectId(), "name"));
 						});
 		recordWrittenChunks();
@@ -177,8 +180,8 @@ class SlingshotProcessorJobTest {
 	@Test
 	@DisplayName("Should fail the job instead of skipping when saving to the database fails")
 	void job_WriterFails_FailsTheJob() throws Exception {
-		ProjectToolConfig toolConfig = toolConfigFor("project-1");
-		when(reader.read()).thenReturn(toolConfig, (ProjectToolConfig) null);
+		ProcessorToolConnection toolConfig = toolConfigFor("project-1");
+		when(reader.read()).thenReturn(toolConfig, (ProcessorToolConnection) null);
 		when(processor.process(toolConfig)).thenReturn(snapshot(projectDto("project-1", "one")));
 		doThrow(new DataAccessResourceFailureException("mongo down")).when(writer).write(any());
 

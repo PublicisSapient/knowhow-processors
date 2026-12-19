@@ -28,10 +28,12 @@ import org.springframework.mock.http.client.reactive.MockClientHttpRequest;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.publicissapient.kpidashboard.slingshot.exception.SlingshotException;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotProjectDto;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskDto;
 import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotTaskRunDto;
+import com.publicissapient.kpidashboard.slingshot.model.dto.SlingshotWorkflowDto;
 import com.publicissapient.kpidashboard.slingshot.support.SlingshotFixtures;
 import com.publicissapient.kpidashboard.slingshot.support.StubClientHttpConnector;
 
@@ -40,6 +42,7 @@ class SlingshotApiClientTest {
 
 	private static final String BASE_URL = "https://slingshot.test/api/v1";
 	private static final String PAT = "pat-secret-123";
+	private static final int PAGE_SIZE = 2;
 
 	private StubClientHttpConnector connector;
 
@@ -50,7 +53,7 @@ class SlingshotApiClientTest {
 
 	private SlingshotApiClient client(Duration timeout, int maxRetries) {
 		WebClient webClient = WebClient.builder().baseUrl(BASE_URL).clientConnector(connector).build();
-		return new SlingshotApiClient(webClient, timeout, maxRetries);
+		return new SlingshotApiClient(webClient, timeout, maxRetries, PAGE_SIZE);
 	}
 
 	private SlingshotApiClient client(int maxRetries) {
@@ -128,8 +131,11 @@ class SlingshotApiClientTest {
 
 		List<SlingshotTaskRunDto> runs = client(0).getTaskRuns(PAT, "task-solid-check");
 
-		assertEquals(
-				URI.create(BASE_URL + "/tasks/task-solid-check/runs"), connector.requests().get(0).getURI());
+		URI requestUri = connector.requests().get(0).getURI();
+		assertEquals("/api/v1/tasks/task-solid-check/runs", requestUri.getPath());
+		assertTrue(requestUri.getQuery().contains("limit=2"));
+		assertTrue(requestUri.getQuery().contains("offset=0"));
+		assertTrue(requestUri.getQuery().contains("fields=id,taskId,projectId"));
 		assertEquals(1, runs.size());
 		SlingshotTaskRunDto run = runs.get(0);
 		assertEquals("run-1", run.getId());
@@ -147,6 +153,113 @@ class SlingshotApiClientTest {
 		assertNull(run.getCommit());
 		assertNull(run.getBranchName());
 		assertFalse(run.toString().contains("dummy-access-token"));
+	}
+
+	@Test
+	@DisplayName("Should read the run list page by page until the API reports no more")
+	void getTaskRuns_PagedResponse_ReadsEveryPage() {
+		connector
+				.respond(
+						HttpStatus.OK,
+						"{\"data\": [{\"id\": \"run-1\"}, {\"id\": \"run-2\"}],"
+								+ " \"pagination\": {\"limit\": 2, \"offset\": 0, \"total\": 3, \"hasMore\": true}}")
+				.respond(
+						HttpStatus.OK,
+						"{\"data\": [{\"id\": \"run-3\", \"overrides\": {\"workflow\": \"workflow-1\"}}],"
+								+ " \"pagination\": {\"limit\": 2, \"offset\": 2, \"total\": 3, \"hasMore\": false}}");
+
+		List<SlingshotTaskRunDto> runs = client(0).getTaskRuns(PAT, "task-1");
+
+		assertEquals(
+				List.of("run-1", "run-2", "run-3"), runs.stream().map(SlingshotTaskRunDto::getId).toList());
+		assertEquals("workflow-1", runs.get(2).workflowId());
+		assertEquals(2, connector.requests().size());
+		assertTrue(connector.requests().get(0).getURI().getQuery().contains("offset=0"));
+		assertTrue(connector.requests().get(1).getURI().getQuery().contains("offset=2"));
+	}
+
+	@Test
+	@DisplayName(
+			"Should stop paging when a page comes back empty, even if the API says there is more")
+	void getTaskRuns_EmptyPageWithMore_StopsPaging() {
+		connector.respond(HttpStatus.OK, "{\"data\": [], \"pagination\": {\"hasMore\": true}}");
+
+		assertTrue(client(0).getTaskRuns(PAT, "task-1").isEmpty());
+		assertEquals(1, connector.requests().size());
+	}
+
+	@Test
+	@DisplayName("Should map a single task fetched by id")
+	void getTask_ValidResponse_MapsTask() {
+		connector.respond(
+				HttpStatus.OK,
+				"{\"id\": \"task-1\", \"name\": \"Default\", \"projectId\": \"project-1\","
+						+ " \"additionalData\": {\"defaultWorkflow\": \"workflow-1\"}}");
+
+		SlingshotTaskDto task = client(0).getTask(PAT, "task-1");
+
+		assertEquals(URI.create(BASE_URL + "/tasks/task-1"), connector.requests().get(0).getURI());
+		assertEquals("task-1", task.getId());
+		assertEquals("workflow-1", task.defaultWorkflowId());
+	}
+
+	@Test
+	@DisplayName("Should list the Slingshot workflows with name, version and dates")
+	void getWorkflows_ValidResponse_MapsWorkflows() {
+		connector.respond(
+				HttpStatus.OK,
+				"[{\"id\": \"workflow-1\", \"name\": \"Flow\", \"version\": 4, \"created_by\": \"user-1\","
+						+ " \"created_at\": \"2026-12-02T14:30:59.789Z\", \"updated_at\": \"2026-12-02T14:48:16.523Z\"}]");
+
+		List<SlingshotWorkflowDto> workflows = client(0).getWorkflows(PAT);
+
+		URI requestUri = connector.requests().get(0).getURI();
+		assertEquals("/api/v1/workflows", requestUri.getPath());
+		assertTrue(requestUri.getQuery().contains("category=slingshot"));
+		assertEquals(1, workflows.size());
+		assertEquals("Flow", workflows.get(0).getName());
+		assertEquals(4, workflows.get(0).getVersion());
+		assertEquals("user-1", workflows.get(0).getCreatedBy());
+		assertEquals(Instant.parse("2026-12-02T14:30:59.789Z"), workflows.get(0).getCreatedAt());
+	}
+
+	@Test
+	@DisplayName("Should map a workflow with its distinct node types")
+	void getWorkflow_ValidResponse_MapsNodeTypes() {
+		connector.respond(
+				HttpStatus.OK,
+				"{\"id\": \"workflow-1\", \"name\": \"Flow\", \"nodes\": ["
+						+ "{\"id\": \"d1\", \"type\": \"control-start\", \"data\": {\"label\": \"start\"}},"
+						+ "{\"id\": \"n1\", \"type\": \"llm\"}, {\"id\": \"n2\", \"type\": \"llm\"},"
+						+ "{\"id\": \"d2\", \"type\": \"control-end\"}]}");
+
+		SlingshotWorkflowDto workflow = client(0).getWorkflow(PAT, "workflow-1");
+
+		assertEquals(
+				URI.create(BASE_URL + "/workflows/workflow-1"), connector.requests().get(0).getURI());
+		assertEquals(List.of("control-start", "llm", "control-end"), workflow.nodeTypesFromNodes());
+	}
+
+	@Test
+	@DisplayName("Should return the run detail document as a tree")
+	void getRunDetail_ValidResponse_ReturnsDocument() {
+		connector.respond(HttpStatus.OK, "{\"id\": \"run-1\", \"status\": \"completed\"}");
+
+		JsonNode run = client(0).getRunDetail(PAT, "run-1");
+
+		assertEquals(URI.create(BASE_URL + "/runs/run-1"), connector.requests().get(0).getURI());
+		assertEquals("completed", run.path("status").asText());
+	}
+
+	@Test
+	@DisplayName("Should fail when the run detail, task or workflow endpoint returns no body")
+	void getRunDetailTaskAndWorkflow_EmptyBody_ThrowSlingshotException() {
+		connector.respond(HttpStatus.OK);
+		SlingshotApiClient client = client(0);
+
+		assertThrows(SlingshotException.class, () -> client.getRunDetail(PAT, "run-1"));
+		assertThrows(SlingshotException.class, () -> client.getTask(PAT, "task-1"));
+		assertThrows(SlingshotException.class, () -> client.getWorkflow(PAT, "workflow-1"));
 	}
 
 	@Test

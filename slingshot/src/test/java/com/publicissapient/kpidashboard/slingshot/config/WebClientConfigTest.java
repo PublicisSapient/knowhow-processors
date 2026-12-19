@@ -33,7 +33,7 @@ class WebClientConfigTest {
 				new WebClientConfig()
 						.slingshotWebClient(
 								WebClient.builder().clientConnector(connector), BASE_URL, maxResponseSize);
-		return new SlingshotApiClient(webClient, Duration.ofSeconds(5), 3);
+		return new SlingshotApiClient(webClient, Duration.ofSeconds(5), 3, 100);
 	}
 
 	/** A task-run list whose execution metadata alone has the given size, like real workflow runs. */
@@ -74,8 +74,7 @@ class WebClientConfigTest {
 		SlingshotException ex =
 				assertThrows(SlingshotException.class, () -> client.getTaskRuns("pat", "task-1"));
 
-		assertInstanceOf(
-				DataBufferLimitException.class, NestedExceptionUtils.getMostSpecificCause(ex));
+		assertInstanceOf(DataBufferLimitException.class, NestedExceptionUtils.getMostSpecificCause(ex));
 		assertEquals(1, connector.requests().size());
 	}
 }

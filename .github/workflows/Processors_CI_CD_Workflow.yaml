@@ -59,6 +59,7 @@ on:
           - rally-processor
           - scm-processor
           - data-processor
+          - slingshot
 
 permissions:
   contents: read
@@ -73,6 +74,7 @@ env:
   RALLY_NAME: knowhow-processors-rally
   SCM_NAME: knowhow-processors-knowhow-scm-processor
   DATA_PROCESSOR_NAME: knowhow-processors-data-processor
+  SLINGSHOT_PROCESSOR_NAME: knowhow-processors-slingshot
   ACR_NAME: ${{ secrets.SPEEDTOOLS_ACR_NAME }}  # without .azurecr.io
   ACR_LOGIN_SERVER: ${{ secrets.SPEEDTOOLS_ACR_LOGIN_SERVER }}  # e.g. myacr.azurecr.io
   BITBUCKET_HELM_REPO: ${{ secrets.SPEEDTOOLS_BITBUCKET_HELM_REPO }} # HTTPS clone URL (without creds)
@@ -265,8 +267,16 @@ jobs:
           docker push $ACR_LOGIN_SERVER/$DATA_PROCESSOR_NAME:$IMAGE_TAG
           echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_ENV
 
+      - name: Build & Push Slingshot Processor Docker Image
+        if: ${{ github.event.inputs.processor == 'all' || github.event.inputs.processor == 'slingshot' }}
+        run: |
+          docker login $ACR_LOGIN_SERVER --username ${{ secrets.SPEEDTOOLS_ACR_USERNAME }} --password ${{ secrets.SPEEDTOOLS_ACR_PASSWORD }}
+          docker build -t $ACR_LOGIN_SERVER/$SLINGSHOT_PROCESSOR_NAME:$IMAGE_TAG slingshot/.
+          docker push $ACR_LOGIN_SERVER/$SLINGSHOT_PROCESSOR_NAME:$IMAGE_TAG
+          echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_ENV
+
       - name: Checkout Helm charts repo
-        if: ${{ github.event.inputs.deploy == 'true' && ( github.event.inputs.processor == 'all' || github.event.inputs.processor == 'jira' || github.event.inputs.processor == 'devops' || github.event.inputs.processor == 'azureboard' || github.event.inputs.processor == 'azurepipelines' || github.event.inputs.processor == 'scm-processor' || github.event.inputs.processor == 'rally-processor' || github.event.inputs.processor == 'data-processor' ) }}
+        if: ${{ github.event.inputs.deploy == 'true' && ( github.event.inputs.processor == 'all' || github.event.inputs.processor == 'jira' || github.event.inputs.processor == 'devops' || github.event.inputs.processor == 'azureboard' || github.event.inputs.processor == 'azurepipelines' || github.event.inputs.processor == 'scm-processor' || github.event.inputs.processor == 'rally-processor' || github.event.inputs.processor == 'data-processor' || github.event.inputs.processor == 'slingshot' ) }}
         run: |
           git clone ${{ secrets.SPEEDTOOLS_BITBUCKET_HELM_REPO }}
 
@@ -334,6 +344,18 @@ jobs:
         if: ${{ github.event.inputs.deploy == 'true' && ( github.event.inputs.processor == 'all' || github.event.inputs.processor == 'data-processor' ) }}
         run: |
           cd build-configurations/KnowHOW-Deploy/$DATA_PROCESSOR_NAME
+          # Update values.yaml image tag
+          yq -i ".image.tag = \"${IMAGE_TAG}\"" $VALUES_FILE
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add $VALUES_FILE
+          git diff --cached --quiet || git commit -m "Update image tag values to ${IMAGE_TAG}"
+          git push origin HEAD
+
+      - name: Update Slingshot Processor Helm values with new image tag
+        if: ${{ github.event.inputs.deploy == 'true' && ( github.event.inputs.processor == 'all' || github.event.inputs.processor == 'slingshot' ) }}
+        run: |
+          cd build-configurations/KnowHOW-Deploy/$SLINGSHOT_PROCESSOR_NAME
           # Update values.yaml image tag
           yq -i ".image.tag = \"${IMAGE_TAG}\"" $VALUES_FILE
           git config user.name "github-actions"
@@ -509,6 +531,32 @@ jobs:
         run: |
           argocd app sync $DATA_PROCESSOR_NAME-${{ github.event.inputs.env }}
           argocd app wait $DATA_PROCESSOR_NAME-${{ github.event.inputs.env }} --health --timeout 300
+
+  deploy-slingshot:
+    runs-on: github-actions-self-hosted-runner
+    timeout-minutes: 30
+    needs: [build]
+    if: ${{ github.event.inputs.deploy == 'true' && (github.event.inputs.processor == 'all' || github.event.inputs.processor == 'slingshot') }}
+    steps:
+      - name: Install ArgoCD CLI
+        run: |
+          export ARGO_PATH="$HOME/bin"
+          mkdir -p $ARGO_PATH
+          curl -sSL -o "$ARGO_PATH/argocd" https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64
+          chmod +x "$ARGO_PATH/argocd"
+          echo "$ARGO_PATH" >> $GITHUB_PATH
+
+      - name: ArgoCD CLI Login
+        run: |
+          argocd login argocd-server \
+            --username ${{ secrets.SPEEDTOOLS_ARGOCD_USERNAME}} \
+            --password ${{ secrets.SPEEDTOOLS_ARGOCD_PASSWORD }} \
+            --plaintext
+
+      - name: Deploy Slingshot Processor
+        run: |
+          argocd app sync $SLINGSHOT_PROCESSOR_NAME-${{ github.event.inputs.env }}
+          argocd app wait $SLINGSHOT_PROCESSOR_NAME-${{ github.event.inputs.env }} --health --timeout 300
 
   deploy-devops:
     runs-on: github-actions-self-hosted-runner

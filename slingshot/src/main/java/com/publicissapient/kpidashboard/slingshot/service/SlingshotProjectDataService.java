@@ -192,14 +192,22 @@ public class SlingshotProjectDataService {
 	/** The Slingshot token is stored AES-encrypted in the connection's password field. */
 	private String getSlingshotToken(ProcessorToolConnection toolConnection) {
 		String encrypted = toolConnection.getPassword();
-		String token =
-				StringUtils.isBlank(encrypted)
-						? null
-						: aesEncryptionService.decrypt(encrypted, aesEncryptionKey);
+		String token = StringUtils.isBlank(encrypted) ? null : decrypt(encrypted);
 		if (StringUtils.isBlank(token)) {
 			throw new SlingshotException(
-					"No usable slingshot token for connection " + toolConnection.getConnectionId());
+					"No usable slingshot token for connection "
+							+ toolConnection.getConnectionId()
+							+ "; edit the connection and save its token again");
 		}
 		return token;
+	}
+
+	/** A token saved before it was encrypted is plain text, not base64, and cannot be decrypted. */
+	private String decrypt(String encrypted) {
+		try {
+			return aesEncryptionService.decrypt(encrypted, aesEncryptionKey);
+		} catch (IllegalArgumentException ex) {
+			return null;
+		}
 	}
 }

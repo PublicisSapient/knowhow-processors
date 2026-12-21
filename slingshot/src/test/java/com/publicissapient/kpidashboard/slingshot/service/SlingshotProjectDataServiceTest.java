@@ -341,7 +341,27 @@ class SlingshotProjectDataServiceTest {
 				assertThrows(SlingshotException.class, () -> service.fetchProjectData(toolConnection));
 
 		assertEquals(
-				"No usable slingshot token for connection " + toolConnection.getConnectionId(),
+				"No usable slingshot token for connection "
+						+ toolConnection.getConnectionId()
+						+ "; edit the connection and save its token again",
+				ex.getMessage());
+		verifyNoInteractions(slingshotApiClient);
+	}
+
+	@Test
+	@DisplayName("Should fail clearly when the stored token is plain text, not encrypted")
+	void fetchProjectData_PlainTextToken_ThrowsSlingshotException() {
+		toolConnection.setPassword("plain_token");
+		when(aesEncryptionService.decrypt("plain_token", AES_KEY))
+				.thenThrow(new IllegalArgumentException("Illegal base64 character 5f"));
+
+		SlingshotException ex =
+				assertThrows(SlingshotException.class, () -> service.fetchProjectData(toolConnection));
+
+		assertEquals(
+				"No usable slingshot token for connection "
+						+ toolConnection.getConnectionId()
+						+ "; edit the connection and save its token again",
 				ex.getMessage());
 		verifyNoInteractions(slingshotApiClient);
 	}

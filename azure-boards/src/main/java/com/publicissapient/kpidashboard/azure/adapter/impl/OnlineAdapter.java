@@ -241,7 +241,7 @@ public class OnlineAdapter implements AzureAdapter {
 									null);
 					issueTypeList.add(issueType);
 				} catch (Exception e) {
-					log.error("Some exception occured in parseWorkItemTypes ", e);
+					log.error("Some exception occurred in parseWorkItemTypes ", e);
 				}
 			}
 		}

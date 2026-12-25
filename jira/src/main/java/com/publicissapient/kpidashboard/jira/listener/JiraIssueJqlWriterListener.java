@@ -186,6 +186,6 @@ public class JiraIssueJqlWriterListener implements ItemWriteListener<CompositeRe
 
 	@Override
 	public void onWriteError(Exception exception, Chunk<? extends CompositeResult> compositeResult) {
-		log.error("Exception occured while writing jira Issue for Scrum jql project ", exception);
+		log.error("Exception occurred while writing jira Issue for Scrum jql project ", exception);
 	}
 }

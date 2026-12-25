@@ -170,6 +170,6 @@ public class JiraIssueBoardWriterListener implements ItemWriteListener<Composite
 
 	@Override
 	public void onWriteError(Exception exception, Chunk<? extends CompositeResult> compositeResult) {
-		log.error("Exception occured while writing jira Issue ", exception);
+		log.error("Exception occurred while writing jira Issue ", exception);
 	}
 }

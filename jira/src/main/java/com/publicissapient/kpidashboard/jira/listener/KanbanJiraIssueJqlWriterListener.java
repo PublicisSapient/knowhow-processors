@@ -193,6 +193,6 @@ public class KanbanJiraIssueJqlWriterListener implements ItemWriteListener<Compo
 
 	@Override
 	public void onWriteError(Exception exception, Chunk<? extends CompositeResult> compositeResult) {
-		log.error("Exception occured while writing jira Issue for Kanban JQL project ", exception);
+		log.error("Exception occurred while writing jira Issue for Kanban JQL project ", exception);
 	}
 }

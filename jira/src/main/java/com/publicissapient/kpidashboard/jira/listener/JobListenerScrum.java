@@ -160,7 +160,7 @@ public class JobListenerScrum implements JobExecutionListener {
 				setExecutionInfoInTraceLog(true, null, projOutlierSprintMap);
 			}
 		} catch (Exception e) {
-			log.error("An Exception has occured in scrum jobListener", e);
+			log.error("An Exception has occurred in scrum jobListener", e);
 		} finally {
 			log.info("removing project with basicProjectConfigId {}", projectId);
 			// Mark the execution as completed

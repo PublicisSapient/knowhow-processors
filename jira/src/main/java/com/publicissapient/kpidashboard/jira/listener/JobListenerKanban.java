@@ -140,7 +140,7 @@ public class JobListenerKanban implements JobExecutionListener {
 				setExecutionInfoInTraceLog(true, null);
 			}
 		} catch (Exception e) {
-			log.error("An Exception has occured in kanban jobListener", e);
+			log.error("An Exception has occurred in kanban jobListener", e);
 		} finally {
 			log.info("removing project with basicProjectConfigId {}", projectId);
 			// Mark the execution as completed
